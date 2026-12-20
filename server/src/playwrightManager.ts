@@ -139,6 +139,34 @@ export class PlaywrightManager {
   }
 
   /**
+   * Firefox refuse d'ouvrir un profil déjà utilisé par une version plus récente que la sienne.
+   * Dans ce cas, le profil est mis de côté (jamais supprimé) et un profil neuf prend le relais ;
+   * la session est restaurée depuis cookies.json au lancement.
+   */
+  private setAsideNewerFirefoxProfile(profileDir: string): void {
+    const compatFile = path.join(profileDir, 'compatibility.ini');
+    const appIni = path.join(path.dirname(firefox.executablePath()), 'application.ini');
+    if (!fs.existsSync(compatFile) || !fs.existsSync(appIni)) return;
+
+    // LastVersion a la forme "157.0_20261002120333/20261002120333"
+    const profile = /^LastVersion=([\d.]+)[^_\r\n]*_(\d+)/m.exec(fs.readFileSync(compatFile, 'utf-8'));
+    const ini = fs.readFileSync(appIni, 'utf-8');
+    const version = /^Version=([\d.]+)/m.exec(ini)?.[1];
+    const buildId = /^BuildID=(\d+)/m.exec(ini)?.[1];
+    if (!profile || !version || !buildId) return;
+
+    const order =
+      profile[1].localeCompare(version, undefined, { numeric: true }) ||
+      profile[2].localeCompare(buildId, undefined, { numeric: true });
+    if (order <= 0) return;
+
+    const backupDir = `${profileDir}.bak-${profile[1]}-${Date.now()}`;
+    fs.renameSync(profileDir, backupDir);
+    fs.mkdirSync(profileDir, { recursive: true });
+    console.warn(`[PlaywrightManager] Profil Firefox ${profile[1]} plus récent que le navigateur ${version} : sauvegardé dans ${backupDir}, nouveau profil créé.`);
+  }
+
+  /**
    * Verrou de file d'attente par plateforme pour éviter les accès simultanés
    */
   public async executeWithLock<T>(platform: Platform, task: (context: BrowserContext) => Promise<T>): Promise<T> {
@@ -199,6 +227,7 @@ export class PlaywrightManager {
     }
 
     await this.ensureBrowserInstalled(engine);
+    if (engine === 'firefox') this.setAsideNewerFirefoxProfile(platformDataDir);
 
     try {
       const context = await engineLauncher.launchPersistentContext(platformDataDir, {
@@ -475,6 +504,7 @@ export class PlaywrightManager {
     if (!fs.existsSync(platformDataDir)) fs.mkdirSync(platformDataDir, { recursive: true });
 
     await this.ensureBrowserInstalled(engine);
+    if (engine === 'firefox') this.setAsideNewerFirefoxProfile(platformDataDir);
 
     try {
       const launcher = this.getEngineLauncher(engine);
