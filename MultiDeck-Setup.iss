@@ -3,7 +3,7 @@
 ; ========================================================
 
 #define MyAppName "MultiDeck"
-#define MyAppVersion "1.2.0"
+#define MyAppVersion "1.2.1"
 #define MyAppPublisher "MultiDeck Open Source"
 #define MyAppURL "https://github.com/Holig/MultiDeck"
 #define MyAppExeName "MultiDeck.exe"
